@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MNIST Digit Classifier</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --surface2: #1c1c28;
+      --border: #2a2a3d;
+      --accent: #7c3aed;
+      --accent2: #a78bfa;
+      --glow: rgba(124, 58, 237, 0.4);
+      --text: #f0eeff;
+      --muted: #6b7280;
+      --success: #10b981;
+      --canvas-bg: #ffffff;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      opacity: 0.3;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Glow orb */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -200px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 700px;
+      height: 700px;
+      background: radial-gradient(circle, rgba(124,58,237,0.15) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 56px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--accent2);
+      background: rgba(124,58,237,0.12);
+      border: 1px solid rgba(124,58,237,0.35);
+      padding: 5px 14px;
+      border-radius: 100px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(36px, 6vw, 64px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    /* Main card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 16px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-bottom: 2px solid transparent;
+      position: relative;
+    }
+
+    .tab:hover { color: var(--text); }
+
+    .tab.active {
+      color: var(--accent2);
+      border-bottom-color: var(--accent);
+      background: rgba(124,58,237,0.06);
+    }
+
+    /* Panels */
+    .panel { display: none; padding: 32px; }
+    .panel.active { display: block; }
+
+    /* ===== DRAW PANEL ===== */
+    .draw-layout {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    .canvas-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .canvas-label {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    #drawCanvas {
+      display: block;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      cursor: crosshair;
+      background: var(--canvas-bg);
+      touch-action: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    #drawCanvas:hover, #drawCanvas.drawing {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--glow);
+    }
+
+    .canvas-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .draw-info {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .info-block h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .info-block p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .tip-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tip-list li {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tip-list li::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ===== UPLOAD PANEL ===== */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 56px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .drop-zone:hover, .drop-zone.over {
+      border-color: var(--accent);
+      background: rgba(124,58,237,0.06);
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+      display: block;
+      filter: grayscale(0.3);
+    }
+
+    .drop-zone h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .drop-zone p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .file-preview {
+      margin-top: 20px;
+      display: none;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .file-preview.show { display: flex; }
+
+    .preview-img {
+      width: 64px;
+      height: 64px;
+      object-fit: contain;
+      border-radius: 8px;
+      background: white;
+      padding: 4px;
+      image-rendering: pixelated;
+    }
+
+    .preview-info { flex: 1; }
+    .preview-name { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+    .preview-size { font-size: 11px; color: var(--muted); }
+
+    /* ===== BUTTONS ===== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #6d28d9;
+      box-shadow: 0 0 20px var(--glow);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: var(--surface2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    /* Big predict button */
+    .predict-row {
+      margin-top: 24px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .btn-predict {
+      padding: 14px 40px;
+      font-size: 13px;
+      border-radius: 12px;
+      letter-spacing: 0.1em;
+    }
+
+    /* ===== RESULT ===== */
+    .result-section {
+      margin-top: 28px;
+      border-top: 1px solid var(--border);
+      padding-top: 28px;
+    }
+
+    .result-section h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .result-placeholder {
+      text-align: center;
+      padding: 32px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.05em;
+    }
+
+    .result-display {
+      display: none;
+    }
+
+    .result-display.show {
+      display: block;
+      animation: fadeSlideUp 0.4s ease;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .big-digit {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .digit-number {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(80px, 16vw, 140px);
+      font-weight: 800;
+      line-height: 1;
+      background: linear-gradient(135deg, #fff 30%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 40px rgba(124,58,237,0.5));
+    }
+
+    .confidence-label {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-top: 8px;
+    }
+
+    .confidence-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--success);
+    }
+
+    /* Bar chart */
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      align-items: end;
+      height: 120px;
+      margin-top: 8px;
+    }
+
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .bar {
+      width: 100%;
+      border-radius: 6px 6px 0 0;
+      transition: height 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+      min-height: 4px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .bar.top {
+      background: linear-gradient(180deg, var(--accent2) 0%, var(--accent) 100%);
+      border-color: var(--accent);
+      box-shadow: 0 0 12px var(--glow);
+    }
+
+    .bar-digit {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .bar-col.top .bar-digit {
+      color: var(--accent2);
+      font-weight: 700;
+    }
+
+    .bars-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-top: 12px;
+    }
+
+    /* Error */
+    .error-box {
+      padding: 16px 20px;
+      background: rgba(239,68,68,0.08);
+      border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 12px;
+      font-size: 13px;
+      color: #fca5a5;
+      display: none;
+      margin-top: 16px;
+    }
+
+    .error-box.show { display: block; animation: fadeSlideUp 0.3s ease; }
+
+    /* Loading spinner */
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    .btn-predict.loading .spinner { display: block; }
+    .btn-predict.loading .btn-text { opacity: 0.7; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* API config */
+    .config-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 28px;
+    }
+
+    .api-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .api-input:focus { border-color: var(--accent); }
+    .api-input::placeholder { color: var(--muted); }
+
+    .api-label {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+
+    .status-dot.ok { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .status-dot.err { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+
+    @media (max-width: 600px) {
+      .draw-layout { grid-template-columns: 1fr; }
+      #drawCanvas { width: 240px !important; height: 240px !important; }
+      .bars { gap: 3px; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="badge">Neural Network · MNIST</div>
+    <h1>Digit Classifier</h1>
+    <p class="subtitle">Draw or upload a handwritten digit — get an instant prediction</p>
+  </header>
+
+  <!-- API Config -->
+  <div class="config-row">
+    <span class="api-label">API URL</span>
+    <div class="status-dot" id="statusDot"></div>
+    <input class="api-input" id="apiUrl" type="text"
+           placeholder="https://your-app.onrender.com"
+           value="API_URL" />
+  </div>
+
+  <div class="card">
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" data-tab="draw">✏️ Draw</button>
+      <button class="tab" data-tab="upload">📤 Upload</button>
+    </div>
+
+    <!-- Draw Panel -->
+    <div class="panel active" id="panel-draw">
+      <div class="draw-layout">
+        <div class="canvas-wrap">
+          <span class="canvas-label">Draw here</span>
+          <canvas id="drawCanvas" width="280" height="280"></canvas>
+          <div class="canvas-controls">
+            <button class="btn btn-ghost" id="clearBtn">⟳ Clear</button>
+          </div>
+        </div>
+        <div class="draw-info">
+          <div class="info-block">
+            <h3>How it works</h3>
+            <p>Draw a single digit (0–9) in the canvas on the left, then click Classify to send it to the model.</p>
+          </div>
+          <ul class="tip-list">
+            <li>Draw large — fill most of the canvas</li>
+            <li>Keep the digit centered</li>
+            <li>Use a single continuous stroke if possible</li>
+            <li>Clear and retry for best results</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="predict-row">
+        <button class="btn btn-primary btn-predict" id="predictDrawBtn">
+          <div class="spinner"></div>
+          <span class="btn-text">Classify Digit</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Upload Panel -->
+    <div class="panel" id="panel-upload">
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="image/*" />
+        <span class="drop-icon">🖼️</span>
+        <h3>Drop an image here</h3>
+        <p>or click to browse — PNG, JPG, any digit image</p>
+      </div>
+
+      <div class="file-preview" id="filePreview">
+        <img class="preview-img" id="previewImg" src="" alt="preview" />
+        <div class="preview-info">
+          <div class="preview-name" id="previewName">—</div>
+          <div class="preview-size" id="previewSize">—</div>
+        </div>
+        <button class="btn btn-ghost" id="removeFile">Remove</button>
+      </div>
+
+      <div class="predict-row">
+        <button class="btn btn-primary btn-predict" id="predictUploadBtn" disabled>
+          <div class="spinner"></div>
+          <span class="btn-text">Classify Image</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Result (shared) -->
+    <div class="result-section">
+      <h2>Prediction Result</h2>
+
+      <div class="result-placeholder" id="resultPlaceholder">
+        ↑ Draw or upload a digit, then click Classify
+      </div>
+
+      <div class="result-display" id="resultDisplay">
+        <div class="big-digit">
+          <div class="digit-number" id="resultDigit">—</div>
+          <div class="confidence-label">Confidence</div>
+          <div class="confidence-value" id="resultConf">—</div>
+        </div>
+        <div class="bars" id="barsChart"></div>
+        <div class="bars-label">Probability distribution across all digits</div>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── Tabs ──────────────────────────────────────────────────────────────────
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+      clearResult();
+    });
+  });
+
+  // ── Canvas Drawing ────────────────────────────────────────────────────────
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 280, 280);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 18;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  let painting = false;
+
+  function getPos(e) {
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width;
+    const scaleY = canvas.height / r.height;
+    if (e.touches) {
+      return {
+        x: (e.touches[0].clientX - r.left) * scaleX,
+        y: (e.touches[0].clientY - r.top) * scaleY
+      };
+    }
+    return {
+      x: (e.clientX - r.left) * scaleX,
+      y: (e.clientY - r.top) * scaleY
+    };
+  }
+
+  canvas.addEventListener('mousedown', e => { painting = true; canvas.classList.add('drawing'); ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); });
+  canvas.addEventListener('mousemove', e => { if (!painting) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+  canvas.addEventListener('mouseup', () => { painting = false; canvas.classList.remove('drawing'); });
+  canvas.addEventListener('mouseleave', () => { painting = false; canvas.classList.remove('drawing'); });
+
+  canvas.addEventListener('touchstart', e => { e.preventDefault(); painting = true; canvas.classList.add('drawing'); ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); }, { passive: false });
+  canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!painting) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); }, { passive: false });
+  canvas.addEventListener('touchend', () => { painting = false; canvas.classList.remove('drawing'); });
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 280, 280);
+    clearResult();
+  });
+
+  function canvasToBlob() {
+    return new Promise(res => canvas.toBlob(blob => res(blob), 'image/png'));
+  }
+
+  // ── File Upload ───────────────────────────────────────────────────────────
+  let uploadedFile = null;
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const filePreview = document.getElementById('filePreview');
+  const previewImg = document.getElementById('previewImg');
+  const predictUploadBtn = document.getElementById('predictUploadBtn');
+
+  ['dragover','dragenter'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev => dropZone.addEventListener(ev, () => dropZone.classList.remove('over')));
+
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    const f = e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(f) {
+    uploadedFile = f;
+    previewImg.src = URL.createObjectURL(f);
+    document.getElementById('previewName').textContent = f.name;
+    document.getElementById('previewSize').textContent = (f.size / 1024).toFixed(1) + ' KB';
+    filePreview.classList.add('show');
+    predictUploadBtn.disabled = false;
+    clearResult();
+  }
+
+  document.getElementById('removeFile').addEventListener('click', () => {
+    uploadedFile = null;
+    fileInput.value = '';
+    filePreview.classList.remove('show');
+    predictUploadBtn.disabled = true;
+    clearResult();
+  });
+
+  // ── API ───────────────────────────────────────────────────────────────────
+  function getApiUrl() {
+    return document.getElementById('apiUrl').value.replace(/\/$/, '') + '/predict';
+  }
+
+  async function sendImage(blob) {
+    const formData = new FormData();
+    formData.append('file', blob, 'digit.png');
+
+    const res = await fetch(getApiUrl(), { method: 'POST', body: formData });
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(`HTTP ${res.status}: ${txt}`);
+    }
+    return res.json();
+  }
+
+  // ── Predict from draw ─────────────────────────────────────────────────────
+  document.getElementById('predictDrawBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('predictDrawBtn');
+    setLoading(btn, true);
+    clearResult();
+    try {
+      const blob = await canvasToBlob();
+      const data = await sendImage(blob);
+      showResult(data);
+      document.getElementById('statusDot').className = 'status-dot ok';
+    } catch (e) {
+      showError(e.message);
+      document.getElementById('statusDot').className = 'status-dot err';
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  // ── Predict from upload ───────────────────────────────────────────────────
+  document.getElementById('predictUploadBtn').addEventListener('click', async () => {
+    if (!uploadedFile) return;
+    const btn = document.getElementById('predictUploadBtn');
+    setLoading(btn, true);
+    clearResult();
+    try {
+      const data = await sendImage(uploadedFile);
+      showResult(data);
+      document.getElementById('statusDot').className = 'status-dot ok';
+    } catch (e) {
+      showError(e.message);
+      document.getElementById('statusDot').className = 'status-dot err';
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  // ── Result rendering ──────────────────────────────────────────────────────
+  function showResult(data) {
+    /*
+      Expected API response formats (any of):
+      { prediction: 7, confidence: 0.98, probabilities: [...10 floats] }
+      { digit: 7, confidence: 0.98, probabilities: [...] }
+      { class: 7, probability: 0.98 }
+      { label: "7", score: 0.98 }
+    */
+    const digit = data.prediction ?? data.digit ?? data.class ?? data.label ?? '?';
+    const conf  = data.confidence ?? data.probability ?? data.score ?? null;
+    const probs = data.probabilities ?? data.scores ?? data.probs ?? null;
+
+    document.getElementById('resultDigit').textContent = digit;
+    document.getElementById('resultConf').textContent = conf !== null
+      ? (conf * 100).toFixed(1) + '%'
+      : '—';
+
+    // Bars
+    const barsEl = document.getElementById('barsChart');
+    barsEl.innerHTML = '';
+    if (probs && probs.length === 10) {
+      const max = Math.max(...probs);
+      probs.forEach((p, i) => {
+        const col = document.createElement('div');
+        col.className = 'bar-col' + (i === digit ? ' top' : '');
+        const pct = max > 0 ? (p / max) * 100 : 0;
+        col.innerHTML = `
+          <div class="bar${i === +digit ? ' top' : ''}" style="height:${Math.max(4, pct)}%"></div>
+          <div class="bar-digit">${i}</div>
+        `;
+        barsEl.appendChild(col);
+      });
+    }
+
+    document.getElementById('resultPlaceholder').style.display = 'none';
+    document.getElementById('resultDisplay').classList.add('show');
+    document.getElementById('errorBox').classList.remove('show');
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('errorBox');
+    box.textContent = '⚠ ' + msg;
+    box.classList.add('show');
+    document.getElementById('resultPlaceholder').style.display = 'none';
+    document.getElementById('resultDisplay').classList.remove('show');
+  }
+
+  function clearResult() {
+    document.getElementById('resultDisplay').classList.remove('show');
+    document.getElementById('errorBox').classList.remove('show');
+    document.getElementById('resultPlaceholder').style.display = '';
+  }
+
+  function setLoading(btn, on) {
+    btn.classList.toggle('loading', on);
+    btn.disabled = on;
+  }
+</script>
+</body>
+</html>
